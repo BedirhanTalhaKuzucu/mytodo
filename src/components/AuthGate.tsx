@@ -13,9 +13,8 @@ import {
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const [configured] = useState(() => isSupabaseConfigured());
-  const [session, setSession] = useState<SupabaseSession | null>(() =>
-    getStoredSession()
-  );
+  const [session, setSession] = useState<SupabaseSession | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -24,7 +23,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const sync = () => setSession(getStoredSession());
+    const sync = () => {
+      setSession(getStoredSession());
+      setSessionReady(true);
+    };
+    sync();
     window.addEventListener("denge-auth-change", sync);
     window.addEventListener("storage", sync);
     return () => {
@@ -35,6 +38,19 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (!configured) {
     return <>{children}</>;
+  }
+
+  if (!sessionReady) {
+    return (
+      <div
+        className="flex min-h-screen items-center justify-center bg-[#FAF9F6]"
+        role="status"
+        aria-live="polite"
+      >
+        <span className="h-6 w-6 animate-spin rounded-full border-2 border-[#4F46E5] border-t-transparent" />
+        <span className="sr-only">Oturum kontrol ediliyor...</span>
+      </div>
+    );
   }
 
   if (session) {

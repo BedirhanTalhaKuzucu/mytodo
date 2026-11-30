@@ -46,16 +46,7 @@ export function AppShell() {
     clearActiveTask,
   } = usePomodoro(recordPomodoroSession);
 
-  const [appMode, setAppModeState] = useState<"todo" | "budget">(() => {
-    if (typeof window === "undefined") return "todo";
-    try {
-      const saved = window.localStorage.getItem("denge_app_mode_v1");
-      if (saved === "budget" || saved === "todo") return saved;
-    } catch {
-      // ignore storage errors
-    }
-    return "todo";
-  });
+  const [appMode, setAppModeState] = useState<"todo" | "budget">("todo");
 
   const setAppMode = useCallback((mode: "todo" | "budget") => {
     setAppModeState(mode);
@@ -65,6 +56,18 @@ export function AppShell() {
       // ignore storage errors
     }
   }, []);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("denge_app_mode_v1");
+      if (saved === "budget" || saved === "todo") {
+        setAppModeState(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   const [spaceFilter, setSpaceFilter] = useState<SpaceFilter>("all");
   const [activeView, setActiveView] = useState<NavView>("today");
   const [selected, setSelected] = useState<SelectedItem>(null);
@@ -75,56 +78,35 @@ export function AppShell() {
     mode: "task" | "note";
     initialTitle?: string;
     initialBody?: string;
-  }>(() => {
-    if (typeof window === "undefined") {
-      return { open: false, mode: "task" };
-    }
-    const params = new URLSearchParams(window.location.search);
-    const sharedTitle =
-      params.get("shareTitle") ?? params.get("title") ?? "";
-    const sharedText =
-      params.get("shareText") ?? params.get("text") ?? "";
-    const sharedUrl =
-      params.get("shareUrl") ?? params.get("url") ?? "";
+  }>({ open: false, mode: "task" });
 
-    if (!sharedTitle && !sharedText && !sharedUrl) {
-      return { open: false, mode: "task" };
-    }
-
-    const firstLine = sharedText.split(/\r?\n/)[0]?.trim() ?? "";
-    const derivedTitle =
-      sharedTitle.trim() ||
-      (firstLine.length > 80 ? `${firstLine.slice(0, 77)}...` : firstLine) ||
-      sharedUrl.trim();
-
-    const bodyParts = [sharedText.trim(), sharedUrl.trim()].filter(Boolean);
-    const derivedBody = bodyParts.join("\n\n");
-
-    return {
-      open: true,
-      mode: "task",
-      initialTitle: derivedTitle,
-      initialBody: derivedBody === derivedTitle ? "" : derivedBody,
-    };
-  });
-
-  // Clean share query parameters from URL after reading them
+  // Read shared content after hydration, then clean it from the address bar.
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    if (
-      params.has("shareTitle") ||
-      params.has("shareText") ||
-      params.has("shareUrl") ||
-      params.has("title") ||
-      params.has("text") ||
-      params.has("url")
-    ) {
+    const sharedTitle = params.get("shareTitle") ?? params.get("title") ?? "";
+    const sharedText = params.get("shareText") ?? params.get("text") ?? "";
+    const sharedUrl = params.get("shareUrl") ?? params.get("url") ?? "";
+
+    if (sharedTitle || sharedText || sharedUrl) {
+      const firstLine = sharedText.split(/\r?\n/)[0]?.trim() ?? "";
+      const derivedTitle =
+        sharedTitle.trim() ||
+        (firstLine.length > 80 ? `${firstLine.slice(0, 77)}...` : firstLine) ||
+        sharedUrl.trim();
+      const bodyParts = [sharedText.trim(), sharedUrl.trim()].filter(Boolean);
+      const derivedBody = bodyParts.join("\n\n");
+
+      setQuickAddState({
+        open: true,
+        mode: "task",
+        initialTitle: derivedTitle,
+        initialBody: derivedBody === derivedTitle ? "" : derivedBody,
+      });
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, []);
 
-  // Global keyboard shortcuts (Ctrl+K / Cmd+K, Escape)
+  // Global keyboard shortcuts (N, Ctrl+K / Cmd+K, Escape)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {

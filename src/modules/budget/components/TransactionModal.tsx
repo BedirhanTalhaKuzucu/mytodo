@@ -17,6 +17,33 @@ import {
 import { DatePicker } from "../../../components/DatePicker";
 import type { SaveTransactionInput } from "../hooks/useBudgetData";
 
+function parseAmountInput(rawValue: string): number {
+  const value = rawValue.trim().replace(/\s/g, "");
+  if (!value) return Number.NaN;
+
+  const commaIndex = value.lastIndexOf(",");
+  const dotIndex = value.lastIndexOf(".");
+  let normalized = value;
+
+  if (commaIndex >= 0 && dotIndex >= 0) {
+    const decimalSeparator = commaIndex > dotIndex ? "," : ".";
+    const groupSeparator = decimalSeparator === "," ? "." : ",";
+    const decimalIndex = value.lastIndexOf(decimalSeparator);
+    const integerPart = value
+      .slice(0, decimalIndex)
+      .split(groupSeparator)
+      .join("")
+      .split(decimalSeparator)
+      .join("");
+    normalized = `${integerPart}.${value.slice(decimalIndex + 1)}`;
+  } else if (commaIndex >= 0) {
+    normalized = value.replace(/,/g, ".");
+  }
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
 interface TransactionModalProps {
   accounts: BudgetAccount[];
   expenseCategories?: readonly string[];
@@ -110,6 +137,7 @@ export function TransactionModal({
 
   const sourceAccount = accounts.find((a) => a.id === accountId);
   const targetAccount = accounts.find((a) => a.id === toAccountId);
+  const parsedAmount = parseAmountInput(amount);
   const sourceAsset = sourceAccount?.assetType ?? "money";
   const targetAsset = targetAccount?.assetType ?? "money";
   const isDifferentAssetTransfer =
@@ -117,7 +145,7 @@ export function TransactionModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const numericAmount = Number(amount.replace(",", "."));
+    const numericAmount = parsedAmount;
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) return;
 
     const finalTitle =
@@ -133,7 +161,7 @@ export function TransactionModal({
       return;
     }
 
-    const numericSavings = Number(savingsAmount.replace(",", ".")) || 0;
+    const numericSavings = parseAmountInput(savingsAmount) || 0;
     const validSavings =
       type === "income" &&
       scope === "monthly" &&
@@ -310,14 +338,15 @@ export function TransactionModal({
             Tutar / Miktar ({ASSET_TYPE_META[sourceAsset].unit})
           </label>
           <input
-            type="number"
-            step="0.01"
-            min="0.01"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
             autoFocus
             required
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            placeholder="0.00"
+            placeholder="0,00"
+            aria-label="Tutar veya miktar"
             className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3.5 py-2.5 text-2xl font-bold text-[#1C1917] focus:border-indigo-300 focus:bg-white focus:outline-none tabular-nums"
           />
           {type === "income" && scope === "monthly" && (
@@ -326,14 +355,13 @@ export function TransactionModal({
                 <label className="text-[11px] font-semibold text-amber-900">
                   Tasarruf Payı (İsteğe Bağlı, €)
                 </label>
-                {Number(amount.replace(",", ".")) > 0 &&
-                  Number(savingsAmount.replace(",", ".")) > 0 && (
+                {parsedAmount > 0 &&
+                  parseAmountInput(savingsAmount) > 0 && (
                     <span className="text-[11px] font-mono font-semibold text-[#059669]">
                       Kullanılabilir:{" "}
                       {Math.max(
                         0,
-                        Number(amount.replace(",", ".")) -
-                          Number(savingsAmount.replace(",", "."))
+                        parsedAmount - parseAmountInput(savingsAmount)
                       ).toLocaleString("tr-TR", {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
@@ -343,12 +371,13 @@ export function TransactionModal({
                   )}
               </div>
               <input
-                type="number"
-                step="0.01"
-                min="0"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={savingsAmount}
                 onChange={(e) => setSavingsAmount(e.target.value)}
-                placeholder="Örn: 200 (aylık harcanabilir gelire eklenmez)"
+                placeholder="Örn: 200,50 (aylık harcanabilir gelire eklenmez)"
+                aria-label="Tasarruf payı"
                 className="w-full rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs text-[#1C1917] focus:border-amber-400 focus:outline-none tabular-nums"
               />
             </div>
@@ -717,7 +746,8 @@ export function TransactionModal({
             type="submit"
             disabled={
               !amount ||
-              Number(amount) <= 0 ||
+              !Number.isFinite(parsedAmount) ||
+              parsedAmount <= 0 ||
               (type === "transfer" &&
                 (accountId === toAccountId || isDifferentAssetTransfer))
             }

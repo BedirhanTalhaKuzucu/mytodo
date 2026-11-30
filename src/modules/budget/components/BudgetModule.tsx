@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRightLeft,
@@ -120,6 +120,62 @@ export function BudgetModule({ onExitBudget }: BudgetModuleProps) {
   );
   const [noteTargetMonth, setNoteTargetMonth] = useState<string | null>(null);
 
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      const isNShortcut =
+        event.key.toLocaleLowerCase("tr-TR") === "n" ||
+        event.code === "KeyN";
+      if (
+        !isNShortcut ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey ||
+        event.repeat
+      ) {
+        return;
+      }
+
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.closest("input, textarea, select, [contenteditable='true']"))
+      ) {
+        return;
+      }
+
+      if (
+        txModalState.open ||
+        isAccountsOpen ||
+        isRecurringOpen ||
+        closureTargetMonth ||
+        noteTargetMonth
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      setTxModalState({
+        open: true,
+        initialType: "expense",
+        initialScope: "monthly",
+        editingTx: null,
+      });
+    };
+
+    document.addEventListener("keydown", handleShortcut, true);
+    return () =>
+      document.removeEventListener("keydown", handleShortcut, true);
+  }, [
+    txModalState.open,
+    isAccountsOpen,
+    isRecurringOpen,
+    closureTargetMonth,
+    noteTargetMonth,
+  ]);
+
   const currentMonthNote = useMemo(
     () => monthNotes.find((n) => n.monthKey === selectedMonth) ?? null,
     [monthNotes, selectedMonth]
@@ -225,6 +281,7 @@ export function BudgetModule({ onExitBudget }: BudgetModuleProps) {
                 editingTx: null,
               })
             }
+            title="Yeni işlem ekle (N)"
             className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1C1917] px-3 py-2.5 text-xs font-medium text-white hover:bg-stone-800 transition-colors shadow-xs"
           >
             <Plus className="h-4 w-4" />
@@ -484,6 +541,7 @@ export function BudgetModule({ onExitBudget }: BudgetModuleProps) {
                       editingTx: null,
                     })
                   }
+                  title="Yeni işlem ekle (N)"
                   className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-3.5 py-2 text-xs font-medium text-white hover:bg-stone-800 shadow-xs"
                 >
                   <Plus className="h-3.5 w-3.5" />

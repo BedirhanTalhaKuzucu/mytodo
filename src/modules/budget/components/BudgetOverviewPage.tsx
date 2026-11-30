@@ -247,6 +247,22 @@ export function BudgetOverviewPage({
               {monthsOverview.map((m, rowIdx) => {
                 const c = m.closure;
                 const monthOv = overviewByMonth[m.monthKey] ?? [];
+                const carryOverAmount = c ? Math.max(0, c.carryOverAmount) : 0;
+                const hasCarryOver = carryOverAmount > 0;
+                const carriedSurplus = Boolean(c && c.netAtClose >= 0);
+                const displayIncome =
+                  m.income +
+                  (hasCarryOver && !carriedSurplus ? carryOverAmount : 0);
+                const displayExpense =
+                  m.expense +
+                  (hasCarryOver && carriedSurplus ? carryOverAmount : 0);
+                const displayNet =
+                  m.net +
+                  (hasCarryOver
+                    ? carriedSurplus
+                      ? -carryOverAmount
+                      : carryOverAmount
+                    : 0);
                 const isExpanded = Boolean(expandedMonths[m.monthKey]);
                 const ovMoneyNet = monthOv.reduce((sum, tx) => {
                   const acc = accounts.find((a) => a.id === tx.accountId);
@@ -257,7 +273,7 @@ export function BudgetOverviewPage({
                     ? sum - tx.amount
                     : sum;
                 }, 0);
-                const combinedTotal = m.net + ovMoneyNet;
+                const combinedTotal = displayNet + ovMoneyNet;
 
                 const isCurrentOpenExcluded =
                   !c && !includedOpenMonths.includes(m.monthKey);
@@ -282,11 +298,11 @@ export function BudgetOverviewPage({
                             type="button"
                             onClick={() => toggleMonthAccordion(m.monthKey)}
                             className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                              monthOv.length > 0
+                              monthOv.length > 0 || hasCarryOver
                                 ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
                                 : "border-stone-200 bg-stone-50 text-[#78716C] hover:bg-stone-100"
                             }`}
-                            title="Bu aya ait genel kasa işlemlerini aç/kapat"
+                            title="Bu aya ait genel işlemleri ve varsa ay kapanışı devrini aç/kapat"
                           >
                             {isExpanded ? (
                               <ChevronDown className="h-3 w-3" />
@@ -294,24 +310,26 @@ export function BudgetOverviewPage({
                               <ChevronRight className="h-3 w-3" />
                             )}
                             {monthOv.length > 0
-                              ? `${monthOv.length} genel`
-                              : "+ Genel"}
+                              ? `${monthOv.length} genel${hasCarryOver ? " • devir" : ""}`
+                              : hasCarryOver
+                                ? "Devir"
+                                : "+ Genel"}
                           </button>
                         </div>
                       </td>
                       <td className="px-3 py-3 text-right font-mono text-xs font-medium text-[#059669] tabular-nums">
-                        +{formatCurrency(m.income)}
+                        +{formatCurrency(displayIncome)}
                       </td>
                       <td className="px-3 py-3 text-right font-mono text-xs font-medium text-rose-600 tabular-nums">
-                        -{formatCurrency(m.expense)}
+                        -{formatCurrency(displayExpense)}
                       </td>
                       <td
                         className={`px-3 py-3 text-right font-mono text-xs font-bold tabular-nums ${
-                          m.net >= 0 ? "text-[#1C1917]" : "text-rose-600"
+                          displayNet >= 0 ? "text-[#1C1917]" : "text-rose-600"
                         }`}
                       >
-                        {m.net >= 0 ? "+" : ""}
-                        {formatCurrency(m.net)}
+                        {displayNet >= 0 ? "+" : ""}
+                        {formatCurrency(displayNet)}
                       </td>
                       <td className="px-3 py-3">
                         {c ? (
@@ -415,6 +433,23 @@ export function BudgetOverviewPage({
                       const ovExpenses = monthOv.filter(
                         (tx) => tx.type === "expense"
                       );
+                      const rolloverAdjustment =
+                        c && c.carryOverAmount > 0
+                          ? {
+                              type:
+                                c.netAtClose >= 0
+                                  ? ("expense" as const)
+                                  : ("income" as const),
+                              amount: c.carryOverAmount,
+                              title:
+                                c.netAtClose >= 0
+                                  ? "Fazlalık devri mahsubu"
+                                  : "Açık devri mahsubu",
+                              accountName:
+                                accounts.find((a) => a.id === c.accountId)?.name ??
+                                "Hesap",
+                            }
+                          : null;
                       const moneyIncomeSum = ovIncomes.reduce((s, tx) => {
                         const acc = accounts.find((a) => a.id === tx.accountId);
                         return (acc?.assetType ?? "money") === "money"
@@ -433,9 +468,11 @@ export function BudgetOverviewPage({
                         emptyText: string
                       ) =>
                         items.length === 0 ? (
-                          <p className="px-3 py-4 text-center text-[11px] text-[#78716C]">
-                            {emptyText}
-                          </p>
+                          emptyText ? (
+                            <p className="px-3 py-4 text-center text-[11px] text-[#78716C]">
+                              {emptyText}
+                            </p>
+                          ) : null
                         ) : (
                           <div className="divide-y divide-stone-100">
                             {items.map((tx) => {
@@ -486,6 +523,36 @@ export function BudgetOverviewPage({
                           </div>
                         );
 
+                      const renderRolloverAdjustment = () => {
+                        if (!rolloverAdjustment) return null;
+                        const isExpense = rolloverAdjustment.type === "expense";
+                        return (
+                          <div className="flex items-center justify-between gap-3 border-t border-amber-100 bg-amber-50/55 px-3 py-2.5 text-xs">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-[#1C1917]">
+                                  {rolloverAdjustment.title}
+                                </span>
+                                <span className="rounded-md border border-amber-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                                  Ay kapanışı
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-[11px] text-[#78716C]">
+                                Sonraki aya devredildi • {rolloverAdjustment.accountName}. Bu mahsup ay netine yansır, hesap bakiyesine ikinci kez işlenmez.
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 font-mono font-semibold tabular-nums ${
+                                isExpense ? "text-rose-600" : "text-[#059669]"
+                              }`}
+                            >
+                              {isExpense ? "−" : "+"}
+                              {formatCurrency(rolloverAdjustment.amount)}
+                            </span>
+                          </div>
+                        );
+                      };
+
                       const moneyNet = moneyIncomeSum - moneyExpenseSum;
 
                       return (
@@ -499,6 +566,11 @@ export function BudgetOverviewPage({
                                     <span>
                                       Genel Gelirler ({ovIncomes.length})
                                     </span>
+                                    {rolloverAdjustment?.type === "income" && (
+                                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                        + Devir mahsubu
+                                      </span>
+                                    )}
                                     {moneyIncomeSum > 0 && (
                                       <span className="font-mono tabular-nums text-[#059669]">
                                         +{formatCurrency(moneyIncomeSum)}
@@ -518,8 +590,12 @@ export function BudgetOverviewPage({
                                 </div>
                                 {renderOvList(
                                   ovIncomes,
-                                  "Bu ayda genel gelir yok."
+                                  rolloverAdjustment?.type === "income"
+                                    ? ""
+                                    : "Bu ayda genel gelir yok."
                                 )}
+                                {rolloverAdjustment?.type === "income" &&
+                                  renderRolloverAdjustment()}
                               </div>
 
                               {/* Genel Giderler */}
@@ -529,6 +605,11 @@ export function BudgetOverviewPage({
                                     <span>
                                       Genel Giderler ({ovExpenses.length})
                                     </span>
+                                    {rolloverAdjustment?.type === "expense" && (
+                                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                        + Devir mahsubu
+                                      </span>
+                                    )}
                                     {moneyExpenseSum > 0 && (
                                       <span className="font-mono tabular-nums text-rose-600">
                                         -{formatCurrency(moneyExpenseSum)}
@@ -548,8 +629,12 @@ export function BudgetOverviewPage({
                                 </div>
                                 {renderOvList(
                                   ovExpenses,
-                                  "Bu ayda genel gider yok."
+                                  rolloverAdjustment?.type === "expense"
+                                    ? ""
+                                    : "Bu ayda genel gider yok."
                                 )}
+                                {rolloverAdjustment?.type === "expense" &&
+                                  renderRolloverAdjustment()}
                               </div>
                             </div>
 
